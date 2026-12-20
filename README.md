@@ -1,7 +1,7 @@
 # Golang Bank (Hexagonal Architecture)
 
 REST API ระบบธนาคารขนาดเล็ก เขียนด้วย Go เพื่อฝึกออกแบบโปรแกรมแบบ Hexagonal Architecture (Ports & Adapters)
-ปัจจุบันรองรับการดูข้อมูลลูกค้า
+ปัจจุบันรองรับการดูข้อมูลลูกค้า ดูบัญชี และเปิดบัญชีใหม่
 
 ## Tech stack
 
@@ -18,11 +18,11 @@ REST API ระบบธนาคารขนาดเล็ก เขียน�
 ```mermaid
 flowchart LR
     Client -->|HTTP| H[handler]
-    H --> SP([CustomerService])
+    H --> SP([CustomerService<br/>AccountService])
     SP -.-> S[service]
-    S --> RP([CustomerRepository])
+    S --> RP([CustomerRepository<br/>AccountRepository])
     RP -.-> DB[MySQL adapter]
-    RP -.-> Mock[Mock adapter]
+    RP -.-> Mock["Mock adapter<br/>(customer เท่านั้น)"]
     DB --> MySQL[(MySQL)]
 ```
 
@@ -37,8 +37,8 @@ flowchart LR
 ├── docker-compose.yml    # MySQL สำหรับ development
 ├── banking.sql           # ตารางและข้อมูลตัวอย่าง
 ├── handler/              # รับ HTTP request และส่ง response
-├── service/              # business logic และ port CustomerService
-├── repository/           # port CustomerRepository, MySQL adapter และ mock adapter
+├── service/              # business logic และ port CustomerService, AccountService
+├── repository/           # port CustomerRepository, AccountRepository และ adapter
 ├── errs/                 # error ที่มี HTTP status code
 └── logs/                 # ตัวห่อ zap logger
 ```
@@ -69,7 +69,7 @@ docker cp banking.sql mysql-db:/tmp/banking.sql
 docker exec mysql-db mysql -uroot -e "source /tmp/banking.sql"
 ```
 
-ไฟล์นี้สร้างตาราง `customers`, `accounts`, `transactions`, `users` และ `refresh_token_store` ปัจจุบัน API ใช้เฉพาะ `customers`
+ไฟล์นี้สร้างตาราง `customers`, `accounts`, `transactions`, `users` และ `refresh_token_store` ปัจจุบัน API ใช้เฉพาะ `customers` และ `accounts`
 
 ถ้าต้องการเริ่มข้อมูลใหม่ ให้รัน `docker compose down -v` (ลบข้อมูลใน database ทั้งหมด) แล้วทำขั้นตอนที่ 2 และ 3 อีกครั้ง
 
@@ -86,7 +86,11 @@ API จะเปิดที่ `http://localhost:8000`
 | Method | Path | คำอธิบาย |
 | --- | --- | --- |
 | GET | `/customers` | ดูลูกค้าทั้งหมด |
-| GET | `/customers/{customerID}` | ดูลูกค้าตามรหัส (ตัวเลขเท่านั้น) |
+| GET | `/customers/{customerID}` | ดูลูกค้าตามรหัส |
+| GET | `/customers/{customerID}/accounts` | ดูบัญชีทั้งหมดของลูกค้า |
+| POST | `/customers/{customerID}/accounts` | เปิดบัญชีใหม่ให้ลูกค้า |
+
+`customerID` ต้องเป็นตัวเลขเท่านั้น
 
 ### ดูลูกค้าทั้งหมด
 
@@ -113,6 +117,66 @@ curl http://localhost:8000/customers/2000
 { "customer_id": 2000, "name": "Steve", "status": 1 }
 ```
 
+### ดูบัญชีของลูกค้า
+
+```bash
+curl http://localhost:8000/customers/2001/accounts
+```
+
+```json
+[
+  {
+    "account_id": 95472,
+    "opening_date": "2020-08-09T10:35:22Z",
+    "account_type": "saving",
+    "amount": 7000,
+    "status": 1
+  },
+  {
+    "account_id": 95473,
+    "opening_date": "2020-08-09T10:38:22Z",
+    "account_type": "saving",
+    "amount": 5861.86,
+    "status": 1
+  }
+]
+```
+
+ถ้าลูกค้าไม่มีบัญชี หรือไม่มีลูกค้ารหัสนี้ จะได้ `[]`
+
+### เปิดบัญชีใหม่
+
+ต้องส่ง header `content-type: application/json` และ body ดังนี้
+
+| Field | ชนิด | เงื่อนไข |
+| --- | --- | --- |
+| `account_type` | string | `saving` หรือ `checking` |
+| `amount` | number | อย่างน้อย 5,000 |
+
+```bash
+# macOS / Linux / Git Bash
+curl -X POST http://localhost:8000/customers/2003/accounts \
+  -H "content-type: application/json" \
+  -d '{"account_type":"saving","amount":5000}'
+```
+
+```bat
+:: Windows cmd
+curl -X POST http://localhost:8000/customers/2003/accounts -H "content-type: application/json" -d "{\"account_type\":\"saving\",\"amount\":5000}"
+```
+
+ถ้าสำเร็จจะได้ status 201
+
+```json
+{
+  "account_id": 95474,
+  "opening_date": "2026-12-20 17:21:52",
+  "account_type": "saving",
+  "amount": 5000,
+  "status": 1
+}
+```
+
 ### Error
 
 Error ตอบกลับเป็นข้อความธรรมดา ไม่ใช่ JSON
@@ -120,7 +184,10 @@ Error ตอบกลับเป็นข้อความธรรมดา �
 | Status | ข้อความ | สาเหตุ |
 | --- | --- | --- |
 | 404 | `customer not found` | ไม่มีลูกค้ารหัสนี้ |
-| 500 | `unexpected error` | เกิดปัญหาภายใน เช่น ต่อ database ไม่ได้ (รายละเอียดอยู่ใน log) |
+| 422 | `request body incorrect format` | `content-type` ไม่ใช่ `application/json` หรือ JSON ผิดรูปแบบ |
+| 422 | `amount at least 5,000` | ยอดเงินเปิดบัญชีต่ำกว่า 5,000 |
+| 422 | `account type should be saving or checking` | ประเภทบัญชีไม่ถูกต้อง |
+| 500 | `unexpected error` | เกิดปัญหาภายใน เช่น ต่อ database ไม่ได้ หรือเปิดบัญชีให้ลูกค้าที่ไม่มีอยู่ (รายละเอียดอยู่ใน log) |
 
 ## Config
 
@@ -151,9 +218,12 @@ $env:APP_PORT = "9000"; go run .
 
 ## ใช้ mock แทน MySQL
 
-ใน `main.go` เปลี่ยน repository ที่ส่งให้ service
+ใช้ได้เฉพาะส่วนของลูกค้า ส่วนบัญชียังต้องใช้ MySQL
+
+ใน `main.go` แทนที่บรรทัดที่สร้าง `customerRepositoryDB` และ `customerService` ด้วย
 
 ```go
+customerRepositoryMock := repository.NewCustomerRepositoryMock()
 customerService := service.NewCustomerService(customerRepositoryMock)
 ```
 
