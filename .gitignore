@@ -1,0 +1,33 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/bank
+/bin/
+
+# Tests and coverage
+*.test
+*.out
+coverage.*
+
+# Dependencies and workspace
+/vendor/
+go.work
+go.work.sum
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Log files (logs/ is source code, so only ignore *.log)
+*.log
+
+# Editor and OS
+.vscode/
+.idea/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
