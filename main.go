@@ -37,9 +37,16 @@ func main() {
 	router.HandleFunc("/customers/{customerID:[0-9]+}/accounts", accountHandler.GetAccounts).Methods(http.MethodGet)
 	router.HandleFunc("/customers/{customerID:[0-9]+}/accounts", accountHandler.NewAccount).Methods(http.MethodPost)
 
-	// log.Printf("Banking service started at port %v", viper.GetInt("app.port"))
+	server := &http.Server{
+		Addr:              fmt.Sprintf(":%v", viper.GetInt("app.port")),
+		Handler:           router,
+		ReadHeaderTimeout: 3 * time.Second,
+	}
 	logs.Info("Banking service started at port " + viper.GetString("app.port"))
-	http.ListenAndServe(fmt.Sprintf(":%v", viper.GetInt("app.port")), router)
+	err := server.ListenAndServe()
+	if err != nil {
+		panic(err)
+	}
 }
 
 func initConfig() {
