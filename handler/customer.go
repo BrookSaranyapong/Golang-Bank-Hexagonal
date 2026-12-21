@@ -2,7 +2,6 @@ package handler
 
 import (
 	"bank/service"
-	"encoding/json"
 	"net/http"
 	"strconv"
 
@@ -23,8 +22,7 @@ func (h customerHandler) GetCustomers(w http.ResponseWriter, r *http.Request) {
 		handleError(w, err)
 		return
 	}
-	w.Header().Set("content-type", "application/json")
-	json.NewEncoder(w).Encode(customers)
+	writeJSON(w, http.StatusOK, customers)
 }
 
 func (h customerHandler) GetCustomer(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +33,6 @@ func (h customerHandler) GetCustomer(w http.ResponseWriter, r *http.Request) {
 		handleError(w, err)
 		return
 	}
-	w.Header().Set("content-type", "application/json")
-	json.NewEncoder(w).Encode(customer)
+	writeJSON(w, http.StatusOK, customer)
 
 }

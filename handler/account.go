@@ -37,10 +37,7 @@ func (h accountHandler) NewAccount(w http.ResponseWriter, r *http.Request) {
 		handleError(w, err)
 		return
 	}
-
-	w.Header().Set("content-type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(response)
+	writeJSON(w, http.StatusCreated, response)
 }
 
 func (h accountHandler) GetAccounts(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +47,5 @@ func (h accountHandler) GetAccounts(w http.ResponseWriter, r *http.Request) {
 		handleError(w, err)
 		return
 	}
-	w.Header().Set("content-type", "application/json")
-	json.NewEncoder(w).Encode(responses)
+	writeJSON(w, http.StatusOK, responses)
 }
